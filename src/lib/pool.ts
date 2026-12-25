@@ -50,7 +50,10 @@ export async function withRetry<T>(fn: (attempt: number) => Promise<T>, opts: Re
   throw lastErr;
 }
 
-/** Run `worker` over `items` with at most `limit` in flight; results keep input order. */
+/**
+ * Run `worker` over `items` with at most `limit` in flight; results keep input order.
+ * When one item fails, the rest are not started: each of them may be a paid call.
+ */
 export async function mapPool<T, R>(
   items: readonly T[],
   limit: number,
@@ -59,11 +62,17 @@ export async function mapPool<T, R>(
 ): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
+  let failed = false;
   const run = async () => {
-    while (next < items.length) {
+    while (next < items.length && !failed) {
       throwIfAborted(signal);
       const i = next++;
-      results[i] = await worker(items[i], i);
+      try {
+        results[i] = await worker(items[i], i);
+      } catch (err) {
+        failed = true;
+        throw err;
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
