@@ -1,7 +1,7 @@
 {
   "slug": "podcastit",
   "name": "PodcastIt",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "tagline": "Turn any article, PDF or text into a two-host podcast episode with chapters and a transcript.",
   "description": "See submission/store-listing.md for the full store description (paste it into the Listing tab).",
   "category": "education",

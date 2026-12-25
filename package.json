@@ -1,6 +1,6 @@
 {
   "name": "podcastit",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "PodcastIt — turn any article, PDF or text into a two-host podcast episode. An Anna AI OS app.",
   "license": "MIT",

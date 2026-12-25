@@ -50,7 +50,7 @@ Front-end only — no Executa, no server. All AI and storage go through the Anna
 src/host/       HostApi interface, Anna SDK adapter, local mock host
 src/lib/        pipeline, prompts + parsers, segment planning, audio bytes, library, errors
 src/ui/         Preact screens + playlist player
-tests/          vitest (70 tests)
+tests/          vitest (75 tests)
 scripts/        Playwright browser walkthrough
 manifest.json   Anna app manifest (schema 4)
 app.json        store listing metadata for the anna-app CLI
