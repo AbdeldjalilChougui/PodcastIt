@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chunkText, cleanSourceText, countWords, htmlToText, isRtlLanguage, sampleEvenly, splitForSpeech, splitSentences } from "../src/lib/text";
+import { chunkText, cleanSourceText, countWords, decodeEntities, htmlToText, isRtlLanguage, sampleEvenly, splitForSpeech, splitSentences } from "../src/lib/text";
 
 describe("text utilities", () => {
   it("cleans markdown links/images and whitespace", () => {
@@ -13,9 +13,30 @@ describe("text utilities", () => {
     expect(t).not.toContain("alert");
   });
 
+  it("keeps angle brackets that are not HTML tags", () => {
+    const text = "If a < 5 and b > 3, use List<String> or Map<K, V>. <b>Bold</b> <br/>text <!-- note -->here.";
+    expect(cleanSourceText(text)).toBe("If a < 5 and b > 3, use List<String> or Map<K, V>. Bold text here.");
+    expect(htmlToText("<p>The <code>&lt;div&gt;</code> tag, when a &lt; b and c &gt; d.</p>")).toBe("The <div> tag, when a < b and c > d.");
+  });
+
+  it("decodes numeric and named entities once", () => {
+    expect(htmlToText("<p>It&#8217;s caf&eacute; &mdash; &Eacute;t&#xe9; &#1605;&nbsp;ok</p>")).toBe("It’s café — Été م ok");
+    expect(decodeEntities("&amp;lt; &bogus; &#0; &#99999999;")).toBe("&lt; &bogus;   &#99999999;");
+  });
+
   it("splits sentences in Latin and Arabic scripts", () => {
     expect(splitSentences("Hello there. How are you? Fine!")).toEqual(["Hello there.", "How are you?", "Fine!"]);
     expect(splitSentences("مرحبا بكم. كيف حالك؟ بخير")).toEqual(["مرحبا بكم.", "كيف حالك؟", "بخير"]);
+  });
+
+  it("does not split numbers, domains or names that contain a dot", () => {
+    expect(splitSentences("It grew 3.5 percent. See example.com now. (Really?) Yes")).toEqual(["It grew 3.5 percent.", "See example.com now.", "(Really?)", "Yes"]);
+    expect(splitSentences(".NET is a platform. ...And more")).toEqual([".NET is a platform.", "...And more"]);
+    expect(splitSentences("今天很好。明天呢？好")).toEqual(["今天很好。", "明天呢？", "好"]);
+    const long = "Version 2.10 of .NET costs $3.50 on example.com today. ".repeat(12).trim();
+    const parts = splitForSpeech(long, 120);
+    expect(parts.length).toBeGreaterThan(3);
+    expect(parts.join(" ")).toBe(long);
   });
 
   it("splitForSpeech never exceeds the limit and keeps all words", () => {

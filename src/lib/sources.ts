@@ -93,6 +93,7 @@ export async function fileSource(file: File): Promise<SourceDoc> {
   if (file.size > MAX_FILE_BYTES) throw new PodcastError("file_large", "That file is larger than 25 MB. Try a smaller file.");
   const ext = extOf(file.name);
   let text: string;
+  let html = false;
   if (ext === "pdf" || file.type === "application/pdf") {
     text = await pdfToText(file);
   } else if (["txt", "md", "markdown", "csv", "srt", "vtt"].includes(ext) || file.type.startsWith("text/plain")) {
@@ -100,10 +101,11 @@ export async function fileSource(file: File): Promise<SourceDoc> {
     if (ext === "srt" || ext === "vtt") text = text.replace(/^\d+\s*$|^[\d:.,]+\s*-->\s*[\d:.,]+.*$|^WEBVTT.*$/gm, "");
   } else if (ext === "html" || ext === "htm" || file.type === "text/html") {
     text = htmlToText(await file.text());
+    html = true;
   } else {
     throw new PodcastError("file_type", "PodcastIt reads PDF, TXT, Markdown, HTML and subtitle files.");
   }
-  const clean = cleanSourceText(text);
+  const clean = html ? text : cleanSourceText(text); // htmlToText already cleaned it
   if (clean.length < MIN_SOURCE_CHARS) {
     throw new PodcastError(
       "file_empty",

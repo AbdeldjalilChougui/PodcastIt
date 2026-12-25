@@ -1,12 +1,19 @@
 /** Source-text cleanup and chunking. Pure functions (unit-tested). */
 
+/** HTML elements that show up in markdown. Anything else in angle brackets (List<String>, a < b > c) is text. */
+const HTML_TAG =
+  /<\/?(?:a|abbr|article|aside|audio|b|blockquote|br|button|caption|center|cite|code|dd|del|details|div|dl|dt|em|figcaption|figure|font|footer|h[1-6]|header|hr|i|iframe|img|input|ins|kbd|li|main|mark|nav|ol|p|picture|pre|q|s|samp|section|small|source|span|strong|sub|summary|sup|table|tbody|td|tfoot|th|thead|time|tr|tt|u|ul|var|video|wbr)(?:\s[^<>]*)?\/?>/gi;
+
 /** Remove markdown noise that would waste tokens; keep link text, drop images. */
 export function cleanSourceText(raw: string): string {
+  return tidy(raw.replace(HTML_TAG, " ").replace(/<!--[\s\S]*?-->/g, " "));
+}
+
+function tidy(raw: string): string {
   return raw
     .replace(/\r\n?/g, "\n")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "") // images
     .replace(/\[([^\]]+)\]\((?:[^)(]|\([^)]*\))*\)/g, "$1") // links -> text
-    .replace(/<[^>]+>/g, " ") // stray tags
     .replace(/[ \t ]+/g, " ")
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -15,19 +22,37 @@ export function cleanSourceText(raw: string): string {
 
 /** Very small HTML -> text conversion (used for .html uploads). */
 export function htmlToText(html: string): string {
-  return cleanSourceText(
-    html
-      .replace(/<(script|style|noscript|svg|nav|footer|header)[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/(p|div|li|h[1-6]|section|article|tr)>/gi, "\n\n")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;|&apos;/g, "'"),
+  // Entities are decoded last, so that text such as "&lt;div&gt;" is not taken for a tag.
+  return tidy(
+    decodeEntities(
+      html
+        .replace(/<!--[\s\S]*?-->/g, " ")
+        .replace(/<(script|style|noscript|svg|nav|footer|header)\b[\s\S]*?<\/\1>/gi, " ")
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/(p|div|li|h[1-6]|section|article|tr)>/gi, "\n\n")
+        .replace(/<\/?[a-z][^>]*>|<![^>]*>/gi, " "),
+    ),
   );
+}
+
+const ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…",
+  lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", laquo: "«", raquo: "»", times: "×", deg: "°", euro: "€", pound: "£", copy: "©",
+  agrave: "à", acirc: "â", ccedil: "ç", egrave: "è", eacute: "é", ecirc: "ê", icirc: "î", ocirc: "ô", ugrave: "ù", ucirc: "û",
+  aacute: "á", iacute: "í", oacute: "ó", uacute: "ú", ntilde: "ñ", uuml: "ü", iquest: "¿", iexcl: "¡",
+};
+
+/** Decode named and numeric entities, each exactly once ("&amp;lt;" becomes "&lt;"). */
+export function decodeEntities(s: string): string {
+  return s.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]+));/gi, (match, dec, hex, name: string | undefined) => {
+    if (name) {
+      const char = ENTITIES[name] ?? ENTITIES[name.toLowerCase()];
+      // "&Eacute;" is the capital letter
+      return char === undefined ? match : name[0] !== name[0].toLowerCase() && !ENTITIES[name] ? char.toUpperCase() : char;
+    }
+    const code = dec ? parseInt(dec, 10) : parseInt(hex, 16);
+    return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : " ";
+  });
 }
 
 export function countWords(text: string): number {
@@ -38,13 +63,19 @@ export function countWords(text: string): number {
 /**
  * Split text into sentences. Handles Latin punctuation, Arabic "؟" / "۔",
  * CJK full stops, and keeps the terminator attached to its sentence.
+ * A dot inside a token ("3.5", "example.com", ".NET") does not end a sentence.
  */
 export function splitSentences(text: string): string[] {
-  const parts = text
-    .replace(/\s+/g, " ")
-    .trim()
-    .match(/[^.!?؟。！？…]+(?:[.!?؟。！？…]+["'”’»)\]]*|$)\s*/g);
-  return (parts ?? []).map((s) => s.trim()).filter(Boolean);
+  const t = text.replace(/\s+/g, " ").trim();
+  const out: string[] = [];
+  let start = 0;
+  for (const m of t.matchAll(/[.!?؟۔…]+["'”’»)\]]*(?=\s|$)|[。！？]+["'”’»)\]」』]*/g)) {
+    const end = m.index + m[0].length;
+    out.push(t.slice(start, end).trim());
+    start = end;
+  }
+  out.push(t.slice(start).trim());
+  return out.filter(Boolean);
 }
 
 /** Hard-wrap a single over-long sentence at word boundaries (last resort). */
